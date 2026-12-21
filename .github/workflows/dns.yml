@@ -14,7 +14,8 @@ on:
   pull_request:
     branches: [main]
   schedule:
-    - cron: '30 3 * * 1'   # co tydzień (poniedziałek) - przebudowa z aktualnym obrazem bazowym
+    - cron: '30 3 * * 1'
+    - cron: '50 19 * * *'   # tymczasowo: jednorazowa demonstracja przebiegu z harmonogramu   # co tydzień (poniedziałek) - przebudowa z aktualnym obrazem bazowym
 
 permissions:
   contents: read
