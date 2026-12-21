@@ -36,7 +36,7 @@ jobs:
           - strefa: 10.0.10.in-addr.arpa
             plik: db.10.0.10
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
         with:
           fetch-depth: 0
       - name: Instalacja narzędzi BIND
@@ -44,7 +44,7 @@ jobs:
       - name: named-checkconf
         run: |
           mkdir -p root/etc/bind && cp bind-config/* root/etc/bind/
-          named-checkconf -t "$PWD/root" /etc/bind/named.conf && echo "named-checkconf OK"
+          sudo named-checkconf -t "$PWD/root" /etc/bind/named.conf && echo "named-checkconf OK"
       - name: named-checkzone ${{ matrix.strefa }}
         run: named-checkzone "${{ matrix.strefa }}" "bind-config/${{ matrix.plik }}"
       - name: Kontrola numeru seryjnego SOA
@@ -76,7 +76,7 @@ jobs:
     name: Analiza Dockerfile (hadolint)
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - uses: hadolint/hadolint-action@v3.1.0
         with:
           dockerfile: Dockerfile
@@ -90,7 +90,7 @@ jobs:
     outputs:
       tag: ${{ steps.tag.outputs.tag }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - name: Wyznaczenie tagu unikalnego
         id: tag
         run: |
@@ -151,7 +151,7 @@ jobs:
     env:
       TAG: ${{ needs.budowanie.outputs.tag }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - name: Wdrożenie obrazu ${{ needs.budowanie.outputs.tag }}
         run: |
           echo "Wdrażam $OBRAZ:$TAG na serwer ${{ vars.SERWER_IP }}"
@@ -171,7 +171,7 @@ jobs:
     env:
       TAG: ${{ needs.budowanie.outputs.tag }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - name: Wdrożenie obrazu ${{ needs.budowanie.outputs.tag }}
         run: |
           echo "Wdrażam $OBRAZ:$TAG na serwer ${{ vars.SERWER_IP }}"

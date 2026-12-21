@@ -39,7 +39,7 @@ jobs:
       group: dns-${{ inputs.srodowisko }}
       cancel-in-progress: false
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - name: Wdrożenie istniejącego obrazu (bez budowania)
         run: docker compose pull && docker compose up -d
       - name: Test po wdrożeniu (A, PTR, SOA)
