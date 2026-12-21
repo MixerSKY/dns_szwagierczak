@@ -1,0 +1,46 @@
+name: Ręczne wdrożenie istniejącego obrazu
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Tag unikalny istniejącego obrazu (np. b12-1a2b3c4)'
+        required: true
+        type: string
+      srodowisko:
+        description: 'Środowisko docelowe'
+        required: true
+        type: choice
+        options: [Testowe, Produkcyjne]
+
+permissions:
+  contents: read
+
+env:
+  OBRAZ: ${{ vars.DOCKERHUB_LOGIN }}/dns_szwagierczak
+  TAG: ${{ inputs.tag }}
+
+jobs:
+  sprawdzenie:
+    name: Sprawdzenie istnienia obrazu
+    runs-on: ubuntu-latest
+    steps:
+      - name: Czy obraz istnieje w Docker Hub?
+        run: |
+          [[ "$TAG" =~ ^b[0-9]+-[0-9a-f]{7}$ ]] || { echo "::error::$TAG nie jest tagiem unikalnym"; exit 1; }
+          docker manifest inspect "$OBRAZ:$TAG" >/dev/null && echo "Obraz $OBRAZ:$TAG istnieje"
+
+  wdrozenie:
+    name: Wdrożenie ${{ inputs.tag }} na ${{ inputs.srodowisko }}
+    needs: sprawdzenie
+    runs-on: [self-hosted, "${{ inputs.srodowisko == 'Produkcyjne' && 'prod_szwagierczak' || 'test_szwagierczak' }}"]
+    environment: ${{ inputs.srodowisko }}
+    concurrency:
+      group: dns-${{ inputs.srodowisko }}
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v4
+      - name: Wdrożenie istniejącego obrazu (bez budowania)
+        run: docker compose pull && docker compose up -d
+      - name: Test po wdrożeniu (A, PTR, SOA)
+        run: bash testy/test_dns.sh "$OBRAZ:$TAG"

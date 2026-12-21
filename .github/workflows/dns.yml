@@ -1,0 +1,180 @@
+name: DNS CI/CD
+
+on:
+  push:
+    branches: ['**']
+    tags: ['v*.*.*']
+    paths:
+      - 'bind-config/**'
+      - 'Dockerfile'
+      - '.dockerignore'
+      - 'docker-compose.yml'
+      - '.github/workflows/**'
+      - 'testy/**'
+  pull_request:
+    branches: [main]
+  schedule:
+    - cron: '30 3 * * 1'   # co tydzień (poniedziałek) - przebudowa z aktualnym obrazem bazowym
+
+permissions:
+  contents: read
+
+env:
+  OBRAZ: ${{ vars.DOCKERHUB_LOGIN }}/dns_szwagierczak
+
+jobs:
+  # ---------- CI: testy na runnerach GitHub ----------
+  testy-stref:
+    name: Test strefy ${{ matrix.strefa }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - strefa: szwagierczak.lan
+            plik: db.szwagierczak.lan
+          - strefa: 10.0.10.in-addr.arpa
+            plik: db.10.0.10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Instalacja narzędzi BIND
+        run: sudo apt-get update -q && sudo apt-get install -y -q bind9-utils
+      - name: named-checkconf
+        run: |
+          mkdir -p root/etc/bind && cp bind-config/* root/etc/bind/
+          named-checkconf -t "$PWD/root" /etc/bind/named.conf && echo "named-checkconf OK"
+      - name: named-checkzone ${{ matrix.strefa }}
+        run: named-checkzone "${{ matrix.strefa }}" "bind-config/${{ matrix.plik }}"
+      - name: Kontrola numeru seryjnego SOA
+        env:
+          ZDARZENIE: ${{ github.event_name }}
+          PRZED: ${{ github.event.before }}
+          PLIK: bind-config/${{ matrix.plik }}
+        run: |
+          serial() { grep -oP '^\s*\K[0-9]+(?=\s*;\s*Serial)' ; }
+          case "$ZDARZENIE" in
+            pull_request) BAZA="origin/${{ github.base_ref }}" ;;
+            push)
+              if [[ "${{ github.ref }}" == refs/tags/* ]]; then echo "Tag Git - kontrola pominięta"; exit 0; fi
+              if [[ -z "$PRZED" || "$PRZED" =~ ^0+$ ]]; then echo "Pierwszy push gałęzi - kontrola pominięta"; exit 0; fi
+              BAZA="$PRZED" ;;
+            *) echo "Zdarzenie $ZDARZENIE - kontrola pominięta"; exit 0 ;;
+          esac
+          if ! git cat-file -e "$BAZA:$PLIK" 2>/dev/null; then echo "Strefa nie istnieje w $BAZA - kontrola pominięta"; exit 0; fi
+          if git diff --quiet "$BAZA" HEAD -- "$PLIK"; then echo "Plik $PLIK nie zmienił się - OK"; exit 0; fi
+          STARY=$(git show "$BAZA:$PLIK" | serial); NOWY=$(serial < "$PLIK")
+          echo "Porównanie SOA ($PLIK): przed=$STARY teraz=$NOWY (baza: $BAZA)"
+          if [ "$NOWY" -le "$STARY" ]; then
+            echo "::error::Plik $PLIK zmieniony, ale numer seryjny SOA nie został zwiększony ($STARY -> $NOWY)"
+            exit 1
+          fi
+          echo "Numer seryjny zwiększony - OK"
+
+  hadolint:
+    name: Analiza Dockerfile (hadolint)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: hadolint/hadolint-action@v3.1.0
+        with:
+          dockerfile: Dockerfile
+
+  # ---------- CD: budowanie i publikacja ----------
+  budowanie:
+    name: Budowanie i publikacja obrazu
+    needs: [testy-stref, hadolint]
+    if: github.event_name != 'pull_request' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v') || github.event_name == 'schedule')
+    runs-on: ubuntu-latest
+    outputs:
+      tag: ${{ steps.tag.outputs.tag }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Wyznaczenie tagu unikalnego
+        id: tag
+        run: |
+          TAG="b${{ github.run_number }}-${GITHUB_SHA::7}"
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+          echo "Tag unikalny: $TAG"
+      - uses: docker/login-action@v3
+        with:
+          username: ${{ vars.DOCKERHUB_LOGIN }}
+          password: ${{ secrets.DOCKERHUB_TOKEN }}
+      - name: Sprawdzenie, czy obraz o tym tagu już istnieje (ponowienie przebiegu)
+        id: istnieje
+        run: |
+          if docker manifest inspect "$OBRAZ:${{ steps.tag.outputs.tag }}" >/dev/null 2>&1; then
+            echo "Obraz $OBRAZ:${{ steps.tag.outputs.tag }} już istnieje - używam go bez ponownej publikacji"
+            echo "jest=tak" >> "$GITHUB_OUTPUT"
+          else
+            echo "jest=nie" >> "$GITHUB_OUTPUT"
+          fi
+      - name: Lista tagów do publikacji
+        id: tagi
+        if: steps.istnieje.outputs.jest == 'nie'
+        run: |
+          TAGI="$OBRAZ:${{ steps.tag.outputs.tag }}"
+          if [ "${{ github.ref }}" = "refs/heads/main" ] || [ "${{ github.event_name }}" = "schedule" ]; then TAGI="$TAGI,$OBRAZ:latest"; fi
+          if [[ "${{ github.ref }}" == refs/tags/v* ]]; then
+            WERSJA="${GITHUB_REF_NAME#v}"
+            if docker manifest inspect "$OBRAZ:$WERSJA" >/dev/null 2>&1; then
+              echo "::error::Wersja $WERSJA już istnieje w Docker Hub - ponowna publikacja niedozwolona"; exit 1
+            fi
+            TAGI="$TAGI,$OBRAZ:$WERSJA"
+          fi
+          echo "tagi=$TAGI" >> "$GITHUB_OUTPUT"
+          echo "Tagi: $TAGI"
+      - uses: docker/setup-buildx-action@v3
+        if: steps.istnieje.outputs.jest == 'nie'
+      - name: Budowanie i publikacja (cache GitHub Actions; harmonogram - bez cache, aktualny obraz bazowy)
+        if: steps.istnieje.outputs.jest == 'nie'
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          push: true
+          tags: ${{ steps.tagi.outputs.tagi }}
+          pull: ${{ github.event_name == 'schedule' }}
+          no-cache: ${{ github.event_name == 'schedule' }}
+          cache-from: ${{ github.event_name != 'schedule' && 'type=gha' || '' }}
+          cache-to: type=gha,mode=max
+
+  wdrozenie-test:
+    name: Wdrożenie na TEST
+    needs: budowanie
+    if: github.event_name != 'pull_request' && (github.ref == 'refs/heads/main' || github.event_name == 'schedule')
+    runs-on: [self-hosted, test_szwagierczak]
+    environment: Testowe
+    concurrency:
+      group: dns-Testowe
+      cancel-in-progress: false
+    env:
+      TAG: ${{ needs.budowanie.outputs.tag }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Wdrożenie obrazu ${{ needs.budowanie.outputs.tag }}
+        run: |
+          echo "Wdrażam $OBRAZ:$TAG na serwer ${{ vars.SERWER_IP }}"
+          docker compose pull && docker compose up -d
+      - name: Test po wdrożeniu (A, PTR, SOA)
+        run: bash testy/test_dns.sh "$OBRAZ:$TAG"
+
+  wdrozenie-prod:
+    name: Wdrożenie na PROD
+    needs: [budowanie, wdrozenie-test]
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: [self-hosted, prod_szwagierczak]
+    environment: Produkcyjne
+    concurrency:
+      group: dns-Produkcyjne
+      cancel-in-progress: false
+    env:
+      TAG: ${{ needs.budowanie.outputs.tag }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Wdrożenie obrazu ${{ needs.budowanie.outputs.tag }}
+        run: |
+          echo "Wdrażam $OBRAZ:$TAG na serwer ${{ vars.SERWER_IP }}"
+          docker compose pull && docker compose up -d
+      - name: Test po wdrożeniu (A, PTR, SOA)
+        run: bash testy/test_dns.sh "$OBRAZ:$TAG"
