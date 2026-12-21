@@ -43,7 +43,7 @@ jobs:
         run: sudo apt-get update -q && sudo apt-get install -y -q bind9-utils
       - name: named-checkconf
         run: |
-          mkdir -p root/etc/bind && cp bind-config/* root/etc/bind/
+          mkdir -p root/etc/bind root/var/cache/bind && cp bind-config/* root/etc/bind/
           sudo named-checkconf -t "$PWD/root" /etc/bind/named.conf && echo "named-checkconf OK"
       - name: named-checkzone ${{ matrix.strefa }}
         run: named-checkzone "${{ matrix.strefa }}" "bind-config/${{ matrix.plik }}"
