@@ -1,0 +1,19 @@
+; Strefa odwrotna 10.0.10.in-addr.arpa (sieć 10.0.10.0/24)
+;
+; UWAGA: przy KAŻDEJ zmianie tego pliku należy zwiększyć numer seryjny (Serial)!
+$TTL 300
+@   IN  SOA ns1.szwagierczak.lan. admin.szwagierczak.lan. (
+            2026122101 ; Serial
+            3600       ; Refresh
+            600        ; Retry
+            604800     ; Expire
+            60 )       ; Negative Cache TTL
+;
+@                   IN  NS      ns1.szwagierczak.lan.
+;
+; Ostatni oktet adresu IP -> nazwa hosta
+101	IN  PTR     jenkins.szwagierczak.lan.
+102	IN  PTR     agent.szwagierczak.lan.
+103	IN  PTR     test.szwagierczak.lan.
+104	IN  PTR     prod.szwagierczak.lan.
+105	IN  PTR     agh.szwagierczak.lan.

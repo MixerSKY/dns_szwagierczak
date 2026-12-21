@@ -1,0 +1,32 @@
+; Strefa wewnętrzna szwagierczak.lan firmy SzwagierczakNet
+;
+; UWAGA: przy KAŻDEJ zmianie tego pliku należy zwiększyć numer seryjny (Serial)!
+;        Format: RRRRMMDDNN - data zmiany i numer zmiany w danym dniu,
+;        np. 2026100301 -> 2026100302 (druga zmiana tego samego dnia).
+;
+; Krótkie czasy TTL (300 s) oraz pamięci podręcznej odpowiedzi negatywnych (60 s) są celowe:
+; zmiany rekordów szybko stają się widoczne także dla klientów korzystających z AdGuard Home,
+; który przechowuje odpowiedzi w swojej pamięci podręcznej.
+$TTL 300
+@   IN  SOA ns1.szwagierczak.lan. admin.szwagierczak.lan. (
+            2026122101 ; Serial
+            3600       ; Refresh
+            600        ; Retry
+            604800     ; Expire
+            60 )       ; Negative Cache TTL
+;
+@           IN  NS      ns1.szwagierczak.lan.
+;
+; Serwer DNS (produkcyjny)
+ns1         IN  A       10.0.10.104
+;
+; Serwery platformy
+jenkins     IN  A       10.0.10.101
+agent       IN  A       10.0.10.102
+test        IN  A       10.0.10.103
+prod        IN  A       10.0.10.104
+agh         IN  A       10.0.10.105
+;
+; Portal firmowy
+www         IN  A       10.0.10.104
+www-test    IN  A       10.0.10.103

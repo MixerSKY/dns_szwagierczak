@@ -1,0 +1,11 @@
+// Strefa wewnętrzna firmy
+zone "szwagierczak.lan" {
+    type primary;
+    file "/etc/bind/db.szwagierczak.lan";
+};
+
+// Strefa odwrotna (rekordy PTR) dla sieci laboratoryjnej 10.0.10.0/24
+zone "10.0.10.in-addr.arpa" {
+    type primary;
+    file "/etc/bind/db.10.0.10";
+};
