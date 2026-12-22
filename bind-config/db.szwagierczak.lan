@@ -9,7 +9,7 @@
 ; który przechowuje odpowiedzi w swojej pamięci podręcznej.
 $TTL 300
 @   IN  SOA ns1.szwagierczak.lan. admin.szwagierczak.lan. (
-            2026122201 ; Serial
+            2026122202 ; Serial
             3600       ; Refresh
             600        ; Retry
             604800     ; Expire
@@ -32,3 +32,4 @@ www         IN  A       10.0.10.104
 www-test    IN  A       10.0.10.103
 dns         IN  CNAME   ns1.szwagierczak.lan.
 nowy        IN  A       10.0.10.104
+drukarka    IN  A       10.0.10.999
